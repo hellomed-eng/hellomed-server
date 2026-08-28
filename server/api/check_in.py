@@ -111,11 +111,11 @@ def _lookup_phone_on_file(name, birth_date):
     row = cursor.fetchone()
     return row["phone"] if row else None
 
-def trigger_review_automation(name, phone):
+def trigger_review_automation(name, phone, email):
     """
     Fire-and-forget call to the review-request automation. Wrapped in
     try/except so a failure here never breaks the actual check-in submission.
-    Only sends name/phone — no clinical data.
+    Sends name/phone/email — no clinical data.
     """
     if not name or not phone:
         server.application.logger.warning(
@@ -126,7 +126,7 @@ def trigger_review_automation(name, phone):
     try:
         resp = requests.post(
             REVIEW_AUTOMATION_URL,
-            json={"name": name, "phone": phone},
+            json={"name": name, "phone": phone, "email": email},
             timeout=3,
         )
         if resp.status_code >= 400:
@@ -135,7 +135,6 @@ def trigger_review_automation(name, phone):
             )
     except Exception as e:
         server.application.logger.warning(f"Review automation call failed: {e}")
-
 
 @server.application.route("/api/v1/check-in/", methods=["POST"])
 def post_check_in():
@@ -189,7 +188,7 @@ def post_check_in():
     if phone_for_review is None:
         phone_for_review = _lookup_phone_on_file(body.get("name"), body.get("birthDate"))
 
-    trigger_review_automation(body.get("name"), phone_for_review)
+    trigger_review_automation(body.get("name"), phone_for_review, body.get("email"))
 
     return flask.jsonify({"id": inserted_check_in_id, "formType": row["formType"]}), 200
 
