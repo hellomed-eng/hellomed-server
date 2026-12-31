@@ -2,6 +2,9 @@
 
 VALID_FORM_TYPES = ("new", "returning")
 
+VALID_LOCATIONS = ("liberty", "plymouth", "meijer")
+_LOCATION_ALIASES = {"central": "liberty", "north": "plymouth", "saline": "meijer"}
+
 REQUIRED_NEW = (
     "name",
     "birthDate",
@@ -42,6 +45,16 @@ def resolve_form_type(body: dict):
     if explicit in VALID_FORM_TYPES:
         return explicit
     return None
+
+
+def resolve_location(body: dict):
+    """Return a whitelisted location, normalizing aliases; else None (no default)."""
+    value = body.get("location")
+    if not isinstance(value, str):
+        return None
+    value = value.strip().lower()
+    value = _LOCATION_ALIASES.get(value, value)
+    return value if value in VALID_LOCATIONS else None
 
 
 def _require_fields(body: dict, fields: tuple, label: str):
