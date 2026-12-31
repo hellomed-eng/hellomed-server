@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from server.api.check_in_helpers import (
     build_insert_row,
     resolve_form_type,
+    resolve_location,
     validate_check_in_body,
 )
 
@@ -111,11 +112,11 @@ def _lookup_phone_on_file(name, birth_date):
     row = cursor.fetchone()
     return row["phone"] if row else None
 
-def trigger_review_automation(name, phone, email):
+def trigger_review_automation(name, phone, email, location=None):
     """
     Fire-and-forget call to the review-request automation. Wrapped in
     try/except so a failure here never breaks the actual check-in submission.
-    Sends name/phone/email — no clinical data.
+    Sends name/phone/email, plus location when known — no clinical data.
     """
     if not name or not phone:
         server.application.logger.warning(
@@ -123,12 +124,11 @@ def trigger_review_automation(name, phone, email):
             f"(has_name={bool(name)}, has_phone={bool(phone)})"
         )
         return
+    payload = {"name": name, "phone": phone, "email": email}
+    if location is not None:
+        payload["location"] = location
     try:
-        resp = requests.post(
-            REVIEW_AUTOMATION_URL,
-            json={"name": name, "phone": phone, "email": email},
-            timeout=3,
-        )
+        resp = requests.post(REVIEW_AUTOMATION_URL, json=payload, timeout=3)
         if resp.status_code >= 400:
             server.application.logger.warning(
                 f"Review automation call returned {resp.status_code}: {resp.text}"
@@ -188,7 +188,9 @@ def post_check_in():
     if phone_for_review is None:
         phone_for_review = _lookup_phone_on_file(body.get("name"), body.get("birthDate"))
 
-    trigger_review_automation(body.get("name"), phone_for_review, body.get("email"))
+    trigger_review_automation(
+        body.get("name"), phone_for_review, body.get("email"), resolve_location(body)
+    )
 
     return flask.jsonify({"id": inserted_check_in_id, "formType": row["formType"]}), 200
 
